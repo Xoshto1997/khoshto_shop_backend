@@ -6,6 +6,7 @@ import com.example.ecommerce_project.dto.AdminOrderResponse;
 import com.example.ecommerce_project.dto.CreateManualOrderRequest;
 import com.example.ecommerce_project.dto.DirectOrderRequest;
 import com.example.ecommerce_project.dto.OrderItemRequest;
+import com.example.ecommerce_project.exception.ResourceNotFoundException;
 import com.example.ecommerce_project.model.Order;
 import com.example.ecommerce_project.model.OrderItem;
 import com.example.ecommerce_project.model.Product;
@@ -13,7 +14,6 @@ import com.example.ecommerce_project.repository.OrderRepository;
 import com.example.ecommerce_project.repository.ProductRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -32,9 +32,6 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
-
-    @Value("${stripe.secret.key}")
-    private String stripeSecretKey;
 
     public Page<AdminOrderResponse> getAdminOrdersPaged(String search, OrderStatus status, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
@@ -103,21 +100,34 @@ public class OrderService {
 
         if (request.getItems() != null) {
             for (DirectOrderRequest.OrderItemDTO itemDto : request.getItems()) {
-                BigDecimal itemPrice = BigDecimal.valueOf(itemDto.getPrice());
-                BigDecimal itemTotal = itemPrice.multiply(BigDecimal.valueOf(itemDto.getQuantity()));
-                totalAmount = totalAmount.add(itemTotal);
-
                 OrderItem orderItem = new OrderItem();
                 orderItem.setOrder(order);
-                orderItem.setProductName(itemDto.getProductName());
                 orderItem.setQuantity(itemDto.getQuantity());
-                orderItem.setPrice(itemPrice);
+
+                BigDecimal unitPrice;
 
                 if (itemDto.getProductId() != null) {
-                    Product product = productRepository.findById(itemDto.getProductId()).orElse(null);
+                    Product product = productRepository.findById(itemDto.getProductId())
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "პროდუქტი ID-ით: " + itemDto.getProductId() + " ვერ მოიძებნა!"));
+
+                    if (!product.isActive()) {
+                        throw new IllegalStateException(
+                                "პროდუქტი \"" + product.getProductName() + "\" ამჟამად არ არის ხელმისაწვდომი!");
+                    }
+
+                    unitPrice = BigDecimal.valueOf(product.getPrice());
                     orderItem.setProduct(product);
+                    orderItem.setProductName(product.getProductName());
+                } else {
+                    unitPrice = BigDecimal.valueOf(itemDto.getPrice());
+                    orderItem.setProductName(itemDto.getProductName());
                 }
 
+                BigDecimal itemTotal = unitPrice.multiply(BigDecimal.valueOf(itemDto.getQuantity()));
+                totalAmount = totalAmount.add(itemTotal);
+
+                orderItem.setPrice(unitPrice);
                 order.getOrderItems().add(orderItem);
             }
         }
@@ -128,14 +138,15 @@ public class OrderService {
     }
 
     public List<AdminOrderResponse> getAllOrdersForAdmin() {
-        return orderRepository.findAll().stream()
+        return orderRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt")).stream()
                 .map(this::mapToAdminOrderResponse)
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public Order updateOrderStatus(Long orderId, OrderStatus newStatus) {
         Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("შეკვეთა ვერ მოიძებნა!"));
+                .orElseThrow(() -> new ResourceNotFoundException("შეკვეთა ვერ მოიძებნა!"));
         order.setStatus(newStatus);
         return orderRepository.save(order);
     }
@@ -144,47 +155,40 @@ public class OrderService {
     public Order createManualOrder(CreateManualOrderRequest request) {
         BigDecimal totalAmount = BigDecimal.ZERO;
 
-        if (request.getItems() != null) {
-            for (OrderItemRequest item : request.getItems()) {
-                if (item.getProductId() != null) {
-                    productRepository.findById(item.getProductId())
-                            .orElseThrow(() -> new IllegalArgumentException("პროდუქტი ID-ით: " + item.getProductId() + " ვერ მოიძებნა!"));
-                }
-
-                BigDecimal itemTotal = item.getPrice().multiply(BigDecimal.valueOf(item.getQuantity()));
-                totalAmount = totalAmount.add(itemTotal);
-            }
-        }
-
         Order order = Order.builder()
                 .userEmail(request.getUserEmail())
                 .companyName(request.getCompanyName())
                 .taxId(request.getTaxId())
                 .companyAddress(request.getCompanyAddress())
-                .totalAmount(totalAmount)
                 .status(OrderStatus.PENDING)
+                .paymentStatus(PaymentStatus.PENDING)
                 .createdAt(LocalDateTime.now())
+                .orderItems(new ArrayList<>())
                 .build();
 
         if (request.getItems() != null) {
-            List<OrderItem> orderItems = request.getItems().stream().map(itemDto -> {
+            for (OrderItemRequest itemDto : request.getItems()) {
                 OrderItem orderItem = new OrderItem();
+                orderItem.setOrder(order);
                 orderItem.setProductName(itemDto.getProductName());
                 orderItem.setQuantity(itemDto.getQuantity());
                 orderItem.setPrice(itemDto.getPrice());
 
                 if (itemDto.getProductId() != null) {
-                    Product product = productRepository.findById(itemDto.getProductId()).orElse(null);
+                    Product product = productRepository.findById(itemDto.getProductId())
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "პროდუქტი ID-ით: " + itemDto.getProductId() + " ვერ მოიძებნა!"));
                     orderItem.setProduct(product);
                 }
 
-                orderItem.setOrder(order);
-                return orderItem;
-            }).collect(Collectors.toList());
+                BigDecimal itemTotal = itemDto.getPrice().multiply(BigDecimal.valueOf(itemDto.getQuantity()));
+                totalAmount = totalAmount.add(itemTotal);
 
-            order.setOrderItems(orderItems);
+                order.getOrderItems().add(orderItem);
+            }
         }
 
+        order.setTotalAmount(totalAmount);
         return orderRepository.save(order);
     }
 

@@ -6,6 +6,7 @@ import com.example.ecommerce_project.dto.MonthlyRevenueDto;
 import com.example.ecommerce_project.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -19,6 +20,7 @@ public class AnalyticsService {
 
     private final OrderRepository orderRepository;
 
+    @Transactional(readOnly = true)
     public AdminDashboardStatsDto getDashboardStats() {
         BigDecimal totalRevenueBd = orderRepository.getTotalRevenue(OrderStatus.PAID);
         Double totalRevenue = (totalRevenueBd != null) ? totalRevenueBd.doubleValue() : 0.0;

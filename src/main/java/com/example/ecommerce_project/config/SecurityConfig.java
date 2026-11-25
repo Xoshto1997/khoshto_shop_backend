@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationProvider;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -36,19 +36,14 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        // 1. ყოველთვის დაუშვი Preflight (OPTIONS) მოთხოვნები
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                        // 🎯 დაემატა: მთავარი Root, static და Error გვერდები
                         .requestMatchers("/", "/error", "/index.html", "/static/**", "/favicon.ico").permitAll()
 
-                        // 2. Auth & Public ენდპოინტები
                         .requestMatchers(
                                 "/api/auth/login",
                                 "/api/auth/register",
                                 "/api/auth/verify-2fa",
-                                "/api/auth/setup-2fa",
-                                "/api/auth/enable-2fa",
                                 "/api/auth/forgot-password",
                                 "/api/auth/reset-password",
                                 "/v3/api-docs/**",
@@ -56,20 +51,25 @@ public class SecurityConfig {
                                 "/swagger-ui.html"
                         ).permitAll()
 
-                        .requestMatchers("/api/auth/change-password").authenticated()
+                        .requestMatchers(
+                                "/api/auth/change-password",
+                                "/api/auth/setup-2fa",
+                                "/api/auth/enable-2fa"
+                        ).authenticated()
 
-                        // 3. Cart & Orders ენდპოინტები
-                        .requestMatchers("/api/cart/**").permitAll()
-                        .requestMatchers("/api/orders/**").permitAll()
+                        .requestMatchers("/api/cart/**").authenticated()
 
-                        // 4. Products & Reviews (GET)
+                        .requestMatchers("/api/orders/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/orders/*/status").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/orders/create-direct").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/orders/user/**").authenticated()
+
                         .requestMatchers(HttpMethod.GET,
                                 "/api/product/**",
                                 "/api/products/**",
                                 "/api/reviews/**"
                         ).permitAll()
 
-                        // 5. ADMIN ენდპოინტები
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/product/**", "/api/products/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/product/**", "/api/products/**").hasRole("ADMIN")
@@ -91,7 +91,6 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration corsConfig = new CorsConfiguration();
 
-        // 🎯 დაემატა ახალი დომენები (3dstudio.ge)
         corsConfig.setAllowedOrigins(List.of(
                 "https://3dstudio.ge",
                 "https://www.3dstudio.ge",
@@ -115,31 +114,8 @@ public class SecurityConfig {
 
     @Bean
     public AuthenticationProvider authenticationProvider() {
-        return new AuthenticationProvider() {
-            @Override
-            public org.springframework.security.core.Authentication authenticate(
-                    org.springframework.security.core.Authentication authentication
-            ) throws org.springframework.security.core.AuthenticationException {
-
-                String username = authentication.getName();
-                String password = authentication.getCredentials().toString();
-
-                var userDetails = userDetailsService.loadUserByUsername(username);
-
-                if (passwordEncoder.matches(password, userDetails.getPassword())) {
-                    return new UsernamePasswordAuthenticationToken(
-                            userDetails,
-                            password,
-                            userDetails.getAuthorities()
-                    );
-                }
-                throw new org.springframework.security.authentication.BadCredentialsException("არასწორი პაროლი!");
-            }
-
-            @Override
-            public boolean supports(Class<?> authentication) {
-                return UsernamePasswordAuthenticationToken.class.isAssignableFrom(authentication);
-            }
-        };
+        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
+        authProvider.setPasswordEncoder(passwordEncoder);
+        return authProvider;
     }
 }

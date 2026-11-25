@@ -2,7 +2,7 @@ package com.example.ecommerce_project.controller;
 
 import com.example.ecommerce_project.model.Product;
 import com.example.ecommerce_project.service.ProductService;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -15,8 +15,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/products")
-@AllArgsConstructor
-@CrossOrigin(origins = "*")
+@RequiredArgsConstructor
 public class ProductController {
 
     private final ProductService productService;
@@ -49,6 +48,7 @@ public class ProductController {
     }
 
     @PostMapping(value = "/add", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Product> addProduct(
             @RequestParam("productName") String name,
             @RequestParam("price") Double price,
@@ -62,6 +62,7 @@ public class ProductController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteProduct(@PathVariable Long id) {
         productService.delete(id);
         return ResponseEntity.noContent().build();

@@ -2,10 +2,11 @@ package com.example.ecommerce_project.service;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
+import com.example.ecommerce_project.exception.ResourceNotFoundException;
 import com.example.ecommerce_project.model.Product;
 import com.example.ecommerce_project.repository.ProductRepository;
 import jakarta.transaction.Transactional;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -18,21 +19,25 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-@AllArgsConstructor
+@RequiredArgsConstructor
 @Service
 public class ProductService {
 
     private final ProductRepository productRepository;
     private final Cloudinary cloudinary;
 
+    @Transactional
     public Product add(Product product) {
+        if (product.getPrice() != null && product.getPrice() < 0) {
+            throw new IllegalArgumentException("ფასი არ შეიძლება იყოს უარყოფითი!");
+        }
         return productRepository.save(product);
     }
 
     @Transactional
     public void delete(Long id) {
         Product product = productRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Product not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("პროდუქტი ვერ მოიძებნა ID-ით: " + id));
 
         // ფიზიკურად წაშლის ნაცვლად ვთიშავთ პროდუქტს
         product.setActive(false);
@@ -50,9 +55,10 @@ public class ProductService {
 
     public Product getProductById(Long id) {
         return productRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("პროდუქტი ID-ით: " + id + " ვერ მოიძებნა!"));
+                .orElseThrow(() -> new ResourceNotFoundException("პროდუქტი ID-ით: " + id + " ვერ მოიძებნა!"));
     }
 
+    @Transactional
     public Product updateProduct(
             Long id,
             String productName,
@@ -61,22 +67,22 @@ public class ProductService {
             MultipartFile coverFile,
             List<MultipartFile> carouselFiles
     ) throws IOException {
-        // 1. იპოვე არსებული პროდუქტი
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("პროდუქტი ვერ მოიძებნა ID-ით: " + id));
+        if (price != null && price < 0) {
+            throw new IllegalArgumentException("ფასი არ შეიძლება იყოს უარყოფითი!");
+        }
 
-        // 2. განაახლე ტექსტური ველები
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("პროდუქტი ვერ მოიძებნა ID-ით: " + id));
+
         product.setProductName(productName);
         product.setPrice(price);
         product.setDescription(description);
 
-        // 3. თუ ახალი ქოვერ ფოტო აიტვირთა, ატვირთე Cloudinary-ზე და განაახლე URL
         if (coverFile != null && !coverFile.isEmpty()) {
             String coverImageUrl = uploadImageToCloudinary(coverFile);
             product.setCoverImage(coverImageUrl);
         }
 
-        // 4. თუ ახალი კარუსელის ფოტოები აიტვირთა, ატვირთე Cloudinary-ზე და ჩაანაცვლე
         if (carouselFiles != null && !carouselFiles.isEmpty()) {
             List<String> carouselUrls = new ArrayList<>();
             int limit = Math.min(carouselFiles.size(), 3);
@@ -90,16 +96,15 @@ public class ProductService {
                     }
                 }
             }
-            // მხოლოდ იმ შემთხვევაში ვაახლებთ, თუ რეალურად აიტვირთა ახალი ფოტოები
             if (!carouselUrls.isEmpty()) {
                 product.setCarouselImages(carouselUrls);
             }
         }
 
-        // 5. შეინახე ბაზაში
         return productRepository.save(product);
     }
 
+    @Transactional
     public Product saveProductWithImages(
             String name,
             Double price,
@@ -107,6 +112,9 @@ public class ProductService {
             MultipartFile coverFile,
             List<MultipartFile> carouselFiles
     ) throws IOException {
+        if (price != null && price < 0) {
+            throw new IllegalArgumentException("ფასი არ შეიძლება იყოს უარყოფითი!");
+        }
 
         Product product = new Product();
         product.setProductName(name);

@@ -33,17 +33,14 @@ public class MfaService {
             byte[] imageData = generator.generate(data);
             return Utils.getDataUriForImage(imageData, "image/png");
         } catch (Exception e) {
-            throw new RuntimeException("QR კოდის გენერაციის შეცდომა", e);
+            throw new IllegalStateException("QR კოდის გენერაციის შეცდომა", e);
         }
     }
 
     public boolean isCodeValid(String secret, String code) {
         if (secret == null || code == null) {
-            System.out.println("=== MFA DEBUG: Secret ან Code არის NULL ===");
             return false;
         }
-
-
 
         TimeProvider timeProvider = new SystemTimeProvider();
         CodeGenerator codeGenerator = new DefaultCodeGenerator();
@@ -62,7 +59,6 @@ public class MfaService {
 
             isValid = pastVerifier.isValidCode(secret, code) || futureVerifier.isValidCode(secret, code);
         }
-
 
         return isValid;
     }

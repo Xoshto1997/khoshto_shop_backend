@@ -4,11 +4,13 @@ import com.example.ecommerce_project.constants.Role;
 import com.example.ecommerce_project.dto.AuthRequest;
 import com.example.ecommerce_project.dto.AuthResponse;
 import com.example.ecommerce_project.dto.ChangePasswordRequest;
+import com.example.ecommerce_project.exception.ResourceNotFoundException;
 import com.example.ecommerce_project.exception.UserAlreadyExistsException;
 import com.example.ecommerce_project.model.User;
 import com.example.ecommerce_project.repository.UserRepository;
 import com.example.ecommerce_project.security.JwtService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -32,6 +34,10 @@ public class AuthService {
     private final JavaMailSender mailSender;
     private final MfaService mfaService;
 
+    @Value("${app.frontend.url}")
+    private String frontendUrl;
+
+    @Transactional
     public AuthResponse register(AuthRequest request) {
         if (userRepository.findByEmail(request.getEmail()).isPresent()) {
             throw new UserAlreadyExistsException("მომხმარებელი ამ ელ. ფოსტით უკვე არსებობს!");
@@ -59,7 +65,7 @@ public class AuthService {
         );
 
         var user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new IllegalArgumentException("მომხმარებელი ვერ მოიძებნა!"));
+                .orElseThrow(() -> new ResourceNotFoundException("მომხმარებელი ვერ მოიძებნა!"));
 
         boolean isMfaActive = Boolean.TRUE.equals(user.getMfaEnabled());
 
@@ -67,7 +73,6 @@ public class AuthService {
             if (!isMfaActive) {
                 String secret = user.getMfaSecret();
 
-                // 💡 მხოლოდ მაშინ დააგენერიროს, თუ ბაზაში საერთოდ არ არსებობს
                 if (secret == null || secret.trim().isEmpty()) {
                     secret = mfaService.generateSecretKey();
                     user.setMfaSecret(secret);
@@ -101,13 +106,12 @@ public class AuthService {
     @Transactional
     public AuthResponse verify2fa(String email, String code) {
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("მომხმარებელი ვერ მოიძებნა!"));
+                .orElseThrow(() -> new ResourceNotFoundException("მომხმარებელი ვერ მოიძებნა!"));
 
         if (user.getMfaSecret() == null) {
             throw new IllegalArgumentException("MFA Secret ვერ მოიძებნა!");
         }
 
-        // 💡 დავუბრუნდეთ მხოლოდ რეალურ TOTP ვალიდაციას
         boolean isValid = mfaService.isCodeValid(user.getMfaSecret(), code);
 
         if (!isValid) {
@@ -126,7 +130,7 @@ public class AuthService {
     @Transactional
     public Map<String, String> setup2fa(String email) {
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("მომხმარებელი ვერ მოიძებნა!"));
+                .orElseThrow(() -> new ResourceNotFoundException("მომხმარებელი ვერ მოიძებნა!"));
 
         String secret = mfaService.generateSecretKey();
         user.setMfaSecret(secret);
@@ -139,7 +143,7 @@ public class AuthService {
     @Transactional
     public void verifyAndEnable2fa(String email, String code) {
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("მომხმარებელი ვერ მოიძებნა!"));
+                .orElseThrow(() -> new ResourceNotFoundException("მომხმარებელი ვერ მოიძებნა!"));
 
         if (!mfaService.isCodeValid(user.getMfaSecret(), code)) {
             throw new IllegalArgumentException("არასწორი 2FA კოდი!");
@@ -149,30 +153,43 @@ public class AuthService {
         userRepository.save(user);
     }
 
+    @Transactional
     public void processForgotPassword(String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("ელ. ფოსტის მითითება სავალდებულოა!");
+        }
+
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("მომხმარებელი ამ მეილით ვერ მოიძებნა: " + email));
+                .orElseThrow(() -> new ResourceNotFoundException("მომხმარებელი ამ მეილით ვერ მოიძებნა: " + email));
 
         String token = UUID.randomUUID().toString();
         user.setResetToken(token);
         user.setResetTokenExpiry(LocalDateTime.now().plusMinutes(15));
         userRepository.save(user);
 
-        String resetLink = "http://localhost:4200/reset-password?token=" + token;
+        String baseUrl = frontendUrl.endsWith("/")
+                ? frontendUrl.substring(0, frontendUrl.length() - 1)
+                : frontendUrl;
+        String resetLink = baseUrl + "/reset-password?token=" + token;
 
         SimpleMailMessage message = new SimpleMailMessage();
         message.setTo(user.getEmail());
-        message.setSubject("პაროლის აღდგენა - E-Shop");
+        message.setSubject("პაროლის აღდგენა - 3D Studio");
         message.setText("გამარჯობა, პაროლის აღდგენისთვის გადადით მოცემულ ლინკზე (ვადა 15 წუთი):\n" + resetLink);
 
         mailSender.send(message);
     }
 
+    @Transactional
     public void updatePassword(String token, String newPassword) {
+        if (newPassword == null || newPassword.length() < 6) {
+            throw new IllegalArgumentException("ახალი პაროლი უნდა შედგებოდეს მინიმუმ 6 სიმბოლოსგან!");
+        }
+
         User user = userRepository.findByResetToken(token)
                 .orElseThrow(() -> new IllegalArgumentException("არავალიდური ან ვადაგასული ტოკენი!"));
 
-        if (user.getResetTokenExpiry().isBefore(LocalDateTime.now())) {
+        if (user.getResetTokenExpiry() == null || user.getResetTokenExpiry().isBefore(LocalDateTime.now())) {
             throw new IllegalArgumentException("ტოკენს ვადა გაუვიდა!");
         }
 
@@ -182,9 +199,10 @@ public class AuthService {
         userRepository.save(user);
     }
 
+    @Transactional
     public void changePassword(String email, ChangePasswordRequest request) {
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("მომხმარებელი ვერ მოიძებნა!"));
+                .orElseThrow(() -> new ResourceNotFoundException("მომხმარებელი ვერ მოიძებნა!"));
 
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
             throw new IllegalArgumentException("მიმდინარე პაროლი არასწორია!");

@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
@@ -17,14 +18,12 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:4200")
 public class AuthController {
 
     private final AuthService authService;
 
-
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@RequestBody AuthRequest request) {
+    public ResponseEntity<AuthResponse> register(@Valid @RequestBody AuthRequest request) {
         return ResponseEntity.ok(authService.register(request));
     }
 
@@ -39,31 +38,37 @@ public class AuthController {
     }
 
     @PostMapping("/setup-2fa")
-    public ResponseEntity<Map<String, String>> setup2fa(@RequestParam String email) {
+    public ResponseEntity setup2fa(@RequestParam String email, Principal principal) {
+        if (principal == null || !principal.getName().equalsIgnoreCase(email)) {
+            throw new AccessDeniedException("თქვენ არ გაქვთ სხვისი 2FA-ს კონფიგურაციის უფლება!");
+        }
         return ResponseEntity.ok(authService.setup2fa(email));
     }
 
     @PostMapping("/enable-2fa")
-    public ResponseEntity<?> enable2fa(@Valid @RequestBody Verify2faRequest request) {
+    public ResponseEntity enable2fa(@Valid @RequestBody Verify2faRequest request, Principal principal) {
+        if (principal == null || !principal.getName().equalsIgnoreCase(request.getEmail())) {
+            throw new AccessDeniedException("თქვენ არ გაქვთ სხვისი 2FA-ს გააქტიურების უფლება!");
+        }
         authService.verifyAndEnable2fa(request.getEmail(), request.getCode());
-        return ResponseEntity.ok().body(Map.of("message", "2FA წარმატებით გააქტიურდა!"));
+        return ResponseEntity.ok(Map.of("message", "2FA წარმატებით გააქტიურდა!"));
     }
 
     @PostMapping("/forgot-password")
-    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> request) {
+    public ResponseEntity forgotPassword(@RequestBody Map<String, String> request) {
         String email = request.get("email");
         authService.processForgotPassword(email);
-        return ResponseEntity.ok().body(Map.of("message", "აღდგენის ლინკი გაიგზავნა მეილზე!"));
+        return ResponseEntity.ok(Map.of("message", "აღდგენის ლინკი გაიგზავნა მეილზე!"));
     }
 
     @PostMapping("/reset-password")
-    public ResponseEntity<?> resetPassword(@RequestParam String token, @RequestParam String newPassword) {
+    public ResponseEntity resetPassword(@RequestParam String token, @RequestParam String newPassword) {
         authService.updatePassword(token, newPassword);
-        return ResponseEntity.ok().body("{\"message\": \"პაროლი წარმატებით შეიცვალა!\"}");
+        return ResponseEntity.ok(Map.of("message", "პაროლი წარმატებით შეიცვალა!"));
     }
 
     @PutMapping("/change-password")
-    public ResponseEntity<?> changePassword(
+    public ResponseEntity changePassword(
             @Valid @RequestBody ChangePasswordRequest request,
             Principal principal
     ) {
@@ -72,14 +77,7 @@ public class AuthController {
                     .body(Map.of("error", "მომხმარებელი არ არის ავტორიზებული!"));
         }
 
-        try {
-            authService.changePassword(principal.getName(), request);
-            return ResponseEntity.ok(Map.of("message", "პაროლი წარმატებით შეიცვალა"));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.internalServerError().body(Map.of("error", "შეცდომა პაროლის შეცვლისას: " + e.getMessage()));
-        }
+        authService.changePassword(principal.getName(), request);
+        return ResponseEntity.ok(Map.of("message", "პაროლი წარმატებით შეიცვალა"));
     }
 }

@@ -1,5 +1,6 @@
 package com.example.ecommerce_project.service;
 
+import com.example.ecommerce_project.exception.ResourceNotFoundException;
 import com.example.ecommerce_project.model.Cart;
 import com.example.ecommerce_project.model.CartItem;
 import com.example.ecommerce_project.model.Product;
@@ -42,10 +43,18 @@ public class CartService {
 
     @Transactional
     public Cart addProductToCart(Long productId, Integer quantity) {
+        if (quantity == null || quantity <= 0) {
+            throw new IllegalArgumentException("რაოდენობა უნდა იყოს მინიმუმ 1!");
+        }
+
         Cart cart = getOrCreateCart();
 
         Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new IllegalArgumentException("პროდუქტი ვერ მოიძებნა ID-ით: " + productId));
+                .orElseThrow(() -> new ResourceNotFoundException("პროდუქტი ვერ მოიძებნა ID-ით: " + productId));
+
+        if (!product.isActive()) {
+            throw new IllegalStateException("პროდუქტი ამჟამად არ არის ხელმისაწვდომი!");
+        }
 
         CartItem existingItem = cart.getItems().stream()
                 .filter(item -> item.getProduct().getId().equals(productId))
@@ -79,7 +88,7 @@ public class CartService {
     public Cart updateProductQuantity(Long productId, Integer quantity) {
         Cart cart = getOrCreateCart();
 
-        if (quantity <= 0) {
+        if (quantity == null || quantity <= 0) {
             return removeProductFromCart(productId);
         }
 
