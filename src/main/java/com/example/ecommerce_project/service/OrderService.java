@@ -18,6 +18,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -100,6 +101,10 @@ public class OrderService {
 
         if (request.getItems() != null) {
             for (DirectOrderRequest.OrderItemDTO itemDto : request.getItems()) {
+                if (itemDto.getQuantity() == null || itemDto.getQuantity() <= 0) {
+                    throw new IllegalArgumentException("რაოდენობა უნდა იყოს მინიმუმ 1!");
+                }
+
                 OrderItem orderItem = new OrderItem();
                 orderItem.setOrder(order);
                 orderItem.setQuantity(itemDto.getQuantity());
@@ -115,13 +120,20 @@ public class OrderService {
                         throw new IllegalStateException(
                                 "პროდუქტი \"" + product.getProductName() + "\" ამჟამად არ არის ხელმისაწვდომი!");
                     }
+                    if (product.getPrice() == null || product.getPrice() <= 0) {
+                        throw new IllegalStateException("პროდუქტის ფასი არასწორია!");
+                    }
 
                     unitPrice = BigDecimal.valueOf(product.getPrice());
                     orderItem.setProduct(product);
                     orderItem.setProductName(product.getProductName());
                 } else {
+                    if (itemDto.getProductName() == null || itemDto.getProductName().isBlank()
+                            || itemDto.getPrice() == null || itemDto.getPrice() <= 0) {
+                        throw new IllegalArgumentException("არასწორი პროდუქტის მონაცემები!");
+                    }
                     unitPrice = BigDecimal.valueOf(itemDto.getPrice());
-                    orderItem.setProductName(itemDto.getProductName());
+                    orderItem.setProductName(itemDto.getProductName().trim());
                 }
 
                 BigDecimal itemTotal = unitPrice.multiply(BigDecimal.valueOf(itemDto.getQuantity()));
@@ -132,8 +144,11 @@ public class OrderService {
             }
         }
 
-        order.setTotalAmount(totalAmount);
+        if (totalAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("შეკვეთის ჯამური თანხა უნდა იყოს დადებითი!");
+        }
 
+        order.setTotalAmount(totalAmount);
         return orderRepository.save(order);
     }
 
@@ -151,6 +166,7 @@ public class OrderService {
         return orderRepository.save(order);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public Order createManualOrder(CreateManualOrderRequest request) {
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -168,24 +184,47 @@ public class OrderService {
 
         if (request.getItems() != null) {
             for (OrderItemRequest itemDto : request.getItems()) {
+                if (itemDto.getQuantity() <= 0) {
+                    throw new IllegalArgumentException("რაოდენობა უნდა იყოს მინიმუმ 1!");
+                }
+
                 OrderItem orderItem = new OrderItem();
                 orderItem.setOrder(order);
-                orderItem.setProductName(itemDto.getProductName());
                 orderItem.setQuantity(itemDto.getQuantity());
-                orderItem.setPrice(itemDto.getPrice());
+
+                BigDecimal unitPrice;
 
                 if (itemDto.getProductId() != null) {
                     Product product = productRepository.findById(itemDto.getProductId())
                             .orElseThrow(() -> new ResourceNotFoundException(
                                     "პროდუქტი ID-ით: " + itemDto.getProductId() + " ვერ მოიძებნა!"));
+
+                    if (product.getPrice() == null || product.getPrice() <= 0) {
+                        throw new IllegalStateException("პროდუქტის ფასი არასწორია!");
+                    }
+
+                    unitPrice = BigDecimal.valueOf(product.getPrice());
                     orderItem.setProduct(product);
+                    orderItem.setProductName(product.getProductName());
+                } else {
+                    if (itemDto.getProductName() == null || itemDto.getProductName().isBlank()
+                            || itemDto.getPrice() == null || itemDto.getPrice().compareTo(BigDecimal.ZERO) <= 0) {
+                        throw new IllegalArgumentException("არასწორი პროდუქტის მონაცემები!");
+                    }
+                    unitPrice = itemDto.getPrice();
+                    orderItem.setProductName(itemDto.getProductName().trim());
                 }
 
-                BigDecimal itemTotal = itemDto.getPrice().multiply(BigDecimal.valueOf(itemDto.getQuantity()));
+                BigDecimal itemTotal = unitPrice.multiply(BigDecimal.valueOf(itemDto.getQuantity()));
                 totalAmount = totalAmount.add(itemTotal);
 
+                orderItem.setPrice(unitPrice);
                 order.getOrderItems().add(orderItem);
             }
+        }
+
+        if (totalAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("შეკვეთის ჯამური თანხა უნდა იყოს დადებითი!");
         }
 
         order.setTotalAmount(totalAmount);

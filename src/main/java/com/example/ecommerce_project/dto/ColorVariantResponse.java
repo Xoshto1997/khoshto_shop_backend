@@ -1,4 +1,7 @@
 package com.example.ecommerce_project.dto;
 
-public class ColorVariantResponse {
-}
+public record ColorVariantResponse(
+        String colorName,
+        String hexCode,
+        String imageUrl
+) {}

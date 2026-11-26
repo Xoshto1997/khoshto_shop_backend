@@ -2,6 +2,7 @@ package com.example.ecommerce_project.config;
 
 import com.example.ecommerce_project.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -30,6 +31,9 @@ public class SecurityConfig {
     private final UserDetailsService userDetailsService;
     private final PasswordEncoder passwordEncoder;
 
+    @Value("${app.cors.allowed-origins:https://3dstudio.ge,https://www.3dstudio.ge,http://3dstudio.ge,http://www.3dstudio.ge,https://khoshtoshopp.netlify.app,http://localhost:4200,http://localhost:8090}")
+    private List<String> allowedOrigins;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -45,11 +49,10 @@ public class SecurityConfig {
                                 "/api/auth/register",
                                 "/api/auth/verify-2fa",
                                 "/api/auth/forgot-password",
-                                "/api/auth/reset-password",
-                                "/v3/api-docs/**",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html"
+                                "/api/auth/reset-password"
                         ).permitAll()
+
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("ADMIN")
 
                         .requestMatchers(
                                 "/api/auth/change-password",
@@ -91,16 +94,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration corsConfig = new CorsConfiguration();
 
-        corsConfig.setAllowedOrigins(List.of(
-                "https://3dstudio.ge",
-                "https://www.3dstudio.ge",
-                "http://3dstudio.ge",
-                "http://www.3dstudio.ge",
-                "https://khoshtoshopp.netlify.app",
-                "http://localhost:4200",
-                "http://localhost:8090"
-        ));
-
+        corsConfig.setAllowedOrigins(allowedOrigins);
         corsConfig.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         corsConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"));
         corsConfig.setExposedHeaders(List.of("Authorization", "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials"));

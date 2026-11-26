@@ -86,7 +86,6 @@ public class AuthService {
                         .mfaRequired(true)
                         .isSetup(true)
                         .qrCodeUri(qrCodeUri)
-                        .secret(secret)
                         .message("დაასკანერეთ QR კოდი Authenticator-ით!")
                         .build();
             }
@@ -159,9 +158,13 @@ public class AuthService {
             throw new IllegalArgumentException("ელ. ფოსტის მითითება სავალდებულოა!");
         }
 
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("მომხმარებელი ამ მეილით ვერ მოიძებნა: " + email));
+        String normalizedEmail = email.trim().toLowerCase();
+        var userOpt = userRepository.findByEmail(normalizedEmail);
+        if (userOpt.isEmpty()) {
+            return;
+        }
 
+        User user = userOpt.get();
         String token = UUID.randomUUID().toString();
         user.setResetToken(token);
         user.setResetTokenExpiry(LocalDateTime.now().plusMinutes(15));
