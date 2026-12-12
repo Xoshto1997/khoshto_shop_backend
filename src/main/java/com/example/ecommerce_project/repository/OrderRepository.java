@@ -2,15 +2,17 @@ package com.example.ecommerce_project.repository;
 
 import com.example.ecommerce_project.constants.OrderStatus;
 import com.example.ecommerce_project.model.Order;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,9 +21,23 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     List<Order> findByUserEmailOrderByCreatedAtDesc(String userEmail);
 
-    Optional<Order> findByStripeSessionId(String stripeSessionId);
+    @EntityGraph(attributePaths = {"orderItems", "orderItems.product"})
+    Optional<Order> findWithOrderItemsById(Long id);
 
-
+    @Modifying
+    @Query("""
+            UPDATE Order o
+            SET o.labelPrinted = true,
+                o.labelPrintedAt = :printedAt,
+                o.labelPrintJobId = :printJobId
+            WHERE o.id = :orderId
+              AND (o.labelPrinted = false OR o.labelPrinted IS NULL)
+            """)
+    int markLabelPrinted(
+            @Param("orderId") Long orderId,
+            @Param("printedAt") LocalDateTime printedAt,
+            @Param("printJobId") String printJobId
+    );
 
     @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.orderItems oi LEFT JOIN FETCH oi.product")
     List<Order> findAllWithItemsAndProducts();

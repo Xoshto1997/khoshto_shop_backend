@@ -14,6 +14,7 @@ import com.example.ecommerce_project.repository.OrderRepository;
 import com.example.ecommerce_project.repository.ProductRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +34,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public Page<AdminOrderResponse> getAdminOrdersPaged(String search, OrderStatus status, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
@@ -120,6 +122,7 @@ public class OrderService {
                         throw new IllegalStateException(
                                 "პროდუქტი \"" + product.getProductName() + "\" ამჟამად არ არის ხელმისაწვდომი!");
                     }
+
                     if (product.getPrice() == null || product.getPrice() <= 0) {
                         throw new IllegalStateException("პროდუქტის ფასი არასწორია!");
                     }
@@ -132,6 +135,7 @@ public class OrderService {
                             || itemDto.getPrice() == null || itemDto.getPrice() <= 0) {
                         throw new IllegalArgumentException("არასწორი პროდუქტის მონაცემები!");
                     }
+
                     unitPrice = BigDecimal.valueOf(itemDto.getPrice());
                     orderItem.setProductName(itemDto.getProductName().trim());
                 }
@@ -149,7 +153,11 @@ public class OrderService {
         }
 
         order.setTotalAmount(totalAmount);
-        return orderRepository.save(order);
+
+        Order savedOrder = orderRepository.save(order);
+        publishPrintEvent(savedOrder.getId());
+
+        return savedOrder;
     }
 
     public List<AdminOrderResponse> getAllOrdersForAdmin() {
@@ -162,8 +170,20 @@ public class OrderService {
     public Order updateOrderStatus(Long orderId, OrderStatus newStatus) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("შეკვეთა ვერ მოიძებნა!"));
+
         order.setStatus(newStatus);
-        return orderRepository.save(order);
+
+        if (newStatus == OrderStatus.PAID) {
+            order.setPaymentStatus(PaymentStatus.PAID);
+        }
+
+        Order savedOrder = orderRepository.save(order);
+
+        if (newStatus == OrderStatus.PAID) {
+            publishPrintEvent(savedOrder.getId());
+        }
+
+        return savedOrder;
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -211,6 +231,7 @@ public class OrderService {
                             || itemDto.getPrice() == null || itemDto.getPrice().compareTo(BigDecimal.ZERO) <= 0) {
                         throw new IllegalArgumentException("არასწორი პროდუქტის მონაცემები!");
                     }
+
                     unitPrice = itemDto.getPrice();
                     orderItem.setProductName(itemDto.getProductName().trim());
                 }
@@ -228,13 +249,22 @@ public class OrderService {
         }
 
         order.setTotalAmount(totalAmount);
-        return orderRepository.save(order);
+
+        Order savedOrder = orderRepository.save(order);
+        publishPrintEvent(savedOrder.getId());
+
+        return savedOrder;
     }
 
     public List<Order> getOrdersByUserEmail(String email) {
         if (email == null || email.isBlank()) {
             return List.of();
         }
+
         return orderRepository.findByUserEmailOrderByCreatedAtDesc(email);
+    }
+
+    private void publishPrintEvent(Long orderId) {
+        eventPublisher.publishEvent(new OrderReadyForPrintingEvent(orderId));
     }
 }
