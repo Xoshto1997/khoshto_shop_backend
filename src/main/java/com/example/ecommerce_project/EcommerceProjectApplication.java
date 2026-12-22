@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableAsync
 @EnableScheduling
 @SpringBootApplication
+//s
 public class EcommerceProjectApplication {
 
 	public static void main(String[] args) {
