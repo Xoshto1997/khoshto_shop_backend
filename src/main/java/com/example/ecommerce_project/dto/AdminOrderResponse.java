@@ -44,5 +44,8 @@ public class AdminOrderResponse {
         private String productName;
         private Integer quantity;
         private BigDecimal price;
+        private String selectedColorName;
+        private String selectedColorHexCode;
+        private String selectedColorImageUrl;
     }
 }

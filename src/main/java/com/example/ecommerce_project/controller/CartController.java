@@ -1,5 +1,6 @@
 package com.example.ecommerce_project.controller;
 
+import com.example.ecommerce_project.dto.AddToCartRequest;
 import com.example.ecommerce_project.model.Cart;
 import com.example.ecommerce_project.service.CartService;
 import lombok.RequiredArgsConstructor;
@@ -18,11 +19,14 @@ public class CartController {
         return ResponseEntity.ok(cartService.getOrCreateCart());
     }
 
-    @PostMapping("/add")
-    public ResponseEntity<Cart> addProductToCart(
-            @RequestParam Long productId,
-            @RequestParam(defaultValue = "1") Integer quantity) {
-        return ResponseEntity.ok(cartService.addProductToCart(productId, quantity));
+    @PostMapping("/items")
+    public ResponseEntity<Cart> addProductToCart(@RequestBody AddToCartRequest request) {
+        return ResponseEntity.ok(cartService.addProductToCart(
+                request.getProductId(),
+                request.getQuantity(),
+                request.getColorName(),
+                request.getHexCode()
+        ));
     }
 
     @PutMapping("/update")

@@ -28,6 +28,15 @@ public class OrderItem {
     @JoinColumn(name = "product_id", nullable = true)
     private Product product;
 
+    @Column(nullable = false, length = 80)
+    private String selectedColorName;
+
+    @Column(length = 16)
+    private String selectedColorHexCode;
+
+    @Column(length = 500)
+    private String selectedColorImageUrl;
+
     private Integer quantity;
     private String productName;
     private BigDecimal price;

@@ -1,19 +1,11 @@
 package com.example.ecommerce_project.model;
 
+import com.example.ecommerce_project.constants.LabelPrintStatus;
 import com.example.ecommerce_project.constants.OrderStatus;
 import com.example.ecommerce_project.constants.PaymentMethod;
 import com.example.ecommerce_project.constants.PaymentStatus;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -73,4 +65,16 @@ public class Order {
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @JsonManagedReference
     private List<OrderItem> orderItems;
+
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private LabelPrintStatus labelPrintStatus = LabelPrintStatus.NOT_PRINTED;
+
+    private LocalDateTime labelPrintSentAt;
+
+    @Builder.Default
+    private Integer labelPrintAttempts = 0;
+
+    @Column(length = 1000)
+    private String labelPrintError;
 }

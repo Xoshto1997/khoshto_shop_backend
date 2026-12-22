@@ -53,5 +53,12 @@ public class DirectOrderRequest {
         @NotNull(message = "ფასი სავალდებულოა")
         @Positive(message = "ფასი უნდა იყოს დადებითი რიცხვი")
         private Double price;
+
+        private String selectedColorName;
+        private String selectedColorHexCode;
+        private String selectedColorImageUrl;
+
+        private String colorName;
+        private String hexCode;
     }
 }

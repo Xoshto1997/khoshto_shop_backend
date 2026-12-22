@@ -60,7 +60,8 @@ public class SecurityConfig {
                                 "/api/auth/enable-2fa"
                         ).authenticated()
 
-                        .requestMatchers("/api/cart/**").authenticated()
+                        .requestMatchers("/api/cart/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/webhooks/telegram").permitAll()
 
                         .requestMatchers("/api/orders/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/orders/*/status").hasRole("ADMIN")

@@ -30,4 +30,13 @@ public class CartItem {
 
     @Column(nullable = false)
     private Integer quantity;
+
+    @Column(nullable = false, length = 80)
+    private String selectedColorName;
+
+    @Column(nullable = false, length = 16)
+    private String selectedColorHexCode;
+
+    @Column(length = 500)
+    private String selectedColorImageUrl;
 }

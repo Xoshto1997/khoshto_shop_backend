@@ -1,5 +1,6 @@
 package com.example.ecommerce_project.repository;
 
+import com.example.ecommerce_project.constants.LabelPrintStatus;
 import com.example.ecommerce_project.constants.OrderStatus;
 import com.example.ecommerce_project.model.Order;
 import org.springframework.data.domain.Page;
@@ -10,6 +11,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -19,24 +21,62 @@ import java.util.Optional;
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
+    @EntityGraph(attributePaths = {"orderItems", "orderItems.product"})
     List<Order> findByUserEmailOrderByCreatedAtDesc(String userEmail);
 
     @EntityGraph(attributePaths = {"orderItems", "orderItems.product"})
     Optional<Order> findWithOrderItemsById(Long id);
 
-    @Modifying
+    List<Order> findTop50ByLabelPrintStatusAndLabelPrintJobIdIsNotNullOrderByLabelPrintSentAtAsc(
+            LabelPrintStatus status
+    );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
     @Query("""
             UPDATE Order o
-            SET o.labelPrinted = true,
-                o.labelPrintedAt = :printedAt,
-                o.labelPrintJobId = :printJobId
-            WHERE o.id = :orderId
-              AND (o.labelPrinted = false OR o.labelPrinted IS NULL)
+               SET o.labelPrintStatus = :status,
+                   o.labelPrintJobId = :jobId,
+                   o.labelPrintSentAt = :sentAt,
+                   o.labelPrintAttempts = COALESCE(o.labelPrintAttempts, 0) + 1,
+                   o.labelPrintError = null
+             WHERE o.id = :orderId
+               AND (:force = true OR o.labelPrintStatus IS NULL OR o.labelPrintStatus <> com.example.ecommerce_project.constants.LabelPrintStatus.PRINTED)
             """)
-    int markLabelPrinted(
+    int markLabelSentToPrinter(
             @Param("orderId") Long orderId,
-            @Param("printedAt") LocalDateTime printedAt,
-            @Param("printJobId") String printJobId
+            @Param("status") LabelPrintStatus status,
+            @Param("jobId") String jobId,
+            @Param("sentAt") LocalDateTime sentAt,
+            @Param("force") boolean force
+    );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("""
+            UPDATE Order o
+               SET o.labelPrintStatus = com.example.ecommerce_project.constants.LabelPrintStatus.PRINTED,
+                   o.labelPrinted = true,
+                   o.labelPrintedAt = :printedAt,
+                   o.labelPrintError = null
+             WHERE o.id = :orderId
+            """)
+    int markLabelPrintedConfirmed(
+            @Param("orderId") Long orderId,
+            @Param("printedAt") LocalDateTime printedAt
+    );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("""
+            UPDATE Order o
+               SET o.labelPrintStatus = com.example.ecommerce_project.constants.LabelPrintStatus.FAILED,
+                   o.labelPrintError = :error
+             WHERE o.id = :orderId
+            """)
+    int markLabelPrintFailed(
+            @Param("orderId") Long orderId,
+            @Param("error") String error
     );
 
     @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.orderItems oi LEFT JOIN FETCH oi.product")
