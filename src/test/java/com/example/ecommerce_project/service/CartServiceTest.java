@@ -110,7 +110,7 @@ class CartServiceTest {
         when(productRepository.findById(10L)).thenReturn(Optional.of(sampleProduct));
         when(cartRepository.save(any(Cart.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Cart updatedCart = cartService.addProductToCart(10L, 2);
+        Cart updatedCart = cartService.addProductToCart(10L, 2, "green", "#434324324");
 
         assertNotNull(updatedCart);
         assertEquals(1, updatedCart.getItems().size());
@@ -132,7 +132,7 @@ class CartServiceTest {
         when(productRepository.findById(10L)).thenReturn(Optional.of(sampleProduct));
         when(cartRepository.save(any(Cart.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Cart updatedCart = cartService.addProductToCart(10L, 3);
+        Cart updatedCart = cartService.addProductToCart(10L, 3, "green", "#434323");
 
         assertEquals(1, updatedCart.getItems().size());
         assertEquals(4, updatedCart.getItems().get(0).getQuantity());
@@ -148,7 +148,7 @@ class CartServiceTest {
         when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(sampleCart));
         when(cartRepository.save(any(Cart.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Cart updatedCart = cartService.removeProductFromCart(10L);
+        Cart updatedCart = cartService.removeProductFromCart(10L,  "მწვანე", "#443432");
 
         assertTrue(updatedCart.getItems().isEmpty());
     }
@@ -163,7 +163,7 @@ class CartServiceTest {
         when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(sampleCart));
         when(cartRepository.save(any(Cart.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Cart updatedCart = cartService.updateProductQuantity(10L, 5);
+        Cart updatedCart = cartService.updateProductQuantity(10L, 5, "green", "#432432");
 
         assertEquals(5, updatedCart.getItems().get(0).getQuantity());
     }
@@ -177,7 +177,7 @@ class CartServiceTest {
         when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(sampleCart));
         when(cartRepository.save(any(Cart.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Cart updatedCart = cartService.updateProductQuantity(10L, 0);
+        Cart updatedCart = cartService.updateProductQuantity(10L, 0, "green", "#4324234");
 
         assertTrue(updatedCart.getItems().isEmpty());
     }

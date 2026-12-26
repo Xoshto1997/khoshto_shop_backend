@@ -32,12 +32,19 @@ public class CartController {
     @PutMapping("/update")
     public ResponseEntity<Cart> updateProductQuantity(
             @RequestParam Long productId,
-            @RequestParam Integer quantity) {
-        return ResponseEntity.ok(cartService.updateProductQuantity(productId, quantity));
+            @RequestParam Integer quantity,
+            @RequestParam(required = false) String colorName,
+            @RequestParam(required = false) String hexCode
+    ) {
+        return ResponseEntity.ok(cartService.updateProductQuantity(productId, quantity, colorName, hexCode));
     }
 
     @DeleteMapping("/remove/{productId}")
-    public ResponseEntity<Cart> removeProductFromCart(@PathVariable Long productId) {
-        return ResponseEntity.ok(cartService.removeProductFromCart(productId));
+    public ResponseEntity<Cart> removeProductFromCart(
+            @PathVariable Long productId,
+            @RequestParam(required = false) String colorName,
+            @RequestParam(required = false) String hexCode
+    ) {
+        return ResponseEntity.ok(cartService.removeProductFromCart(productId, colorName, hexCode));
     }
 }

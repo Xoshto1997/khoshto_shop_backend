@@ -126,20 +126,45 @@ public class CartService {
     }
 
     @Transactional
-    public Cart removeProductFromCart(Long productId) {
+    public Cart removeProductFromCart(Long productId, String colorName, String hexCode) {
         Cart cart = getOrCreateCart();
         if (cart.getItems() == null) {
             cart.setItems(new ArrayList<>());
             return cart;
         }
 
-        cart.getItems().removeIf(item -> item.getProduct() != null && productId.equals(item.getProduct().getId()));
+        String normHex = normalizeHex(hexCode);
+        String normColor = normalizeColor(colorName);
+
+        cart.getItems().removeIf(item -> {
+            if (item.getProduct() == null || !productId.equals(item.getProduct().getId())) {
+                return false;
+            }
+            // თუ ფერი საერთოდ არ გამოიგზავნა (ძველი გამოძახება), fallback ძველ ქცევაზე
+            if (normHex == null && normColor == null) {
+                return true;
+            }
+            if (normHex != null) {
+                return normHex.equals(normalizeHex(item.getSelectedColorHexCode()));
+            }
+            return normColor.equals(normalizeColor(item.getSelectedColorName()));
+        });
 
         return cart.getUser() != null ? cartRepository.save(cart) : cart;
     }
 
+    private String normalizeColor(String value) {
+        return value == null || value.isBlank() ? null : value.trim().toLowerCase();
+    }
+
+    private String normalizeHex(String value) {
+        if (value == null || value.isBlank()) return null;
+        String v = value.trim().toLowerCase();
+        return v.startsWith("#") ? v : "#" + v;
+    }
+
     @Transactional
-    public Cart updateProductQuantity(Long productId, Integer quantity) {
+    public Cart updateProductQuantity(Long productId, Integer quantity, String colorName, String hexCode) {
         Cart cart = getOrCreateCart();
         if (cart.getItems() == null) {
             cart.setItems(new ArrayList<>());
@@ -147,14 +172,30 @@ public class CartService {
         }
 
         if (quantity == null || quantity <= 0) {
-            return removeProductFromCart(productId);
+            return removeProductFromCart(productId, colorName, hexCode);
         }
 
+        String normHex = normalizeHex(hexCode);
+        String normColor = normalizeColor(colorName);
+
         cart.getItems().stream()
-                .filter(item -> item.getProduct() != null && productId.equals(item.getProduct().getId()))
+                .filter(item -> matchesProductAndColor(item, productId, normColor, normHex))
                 .findFirst()
                 .ifPresent(item -> item.setQuantity(quantity));
 
         return cart.getUser() != null ? cartRepository.save(cart) : cart;
+    }
+
+    private boolean matchesProductAndColor(CartItem item, Long productId, String normColor, String normHex) {
+        if (item.getProduct() == null || !productId.equals(item.getProduct().getId())) {
+            return false;
+        }
+        if (normHex == null && normColor == null) {
+            return true;
+        }
+        if (normHex != null) {
+            return normHex.equals(normalizeHex(item.getSelectedColorHexCode()));
+        }
+        return normColor.equals(normalizeColor(item.getSelectedColorName()));
     }
 }
