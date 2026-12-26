@@ -24,6 +24,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @EntityGraph(attributePaths = {"orderItems", "orderItems.product"})
     List<Order> findByUserEmailOrderByCreatedAtDesc(String userEmail);
 
+    Optional<Order> findTopByPhoneNumberOrderByCreatedAtDesc(String phoneNumber);
+
+    Optional<Order> findTopByUserEmailAndUserEmailNotOrderByCreatedAtDesc(String userEmail, String excludedEmail);
+
     @EntityGraph(attributePaths = {"orderItems", "orderItems.product"})
     Optional<Order> findWithOrderItemsById(Long id);
 

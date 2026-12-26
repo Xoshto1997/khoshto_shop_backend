@@ -74,6 +74,20 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.FORBIDDEN, "თქვენ არ გაქვთ ამ მოქმედების შესრულების უფლება!");
     }
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity handleTooManyRequests(TooManyRequestsException ex) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("timestamp", LocalDateTime.now());
+        body.put("status", HttpStatus.TOO_MANY_REQUESTS.value());
+        body.put("error", HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase());
+        body.put("message", ex.getMessage());
+        body.put("retryAfterSeconds", ex.getRetryAfterSeconds());
+
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(body);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity handleGeneralException(Exception ex) {
         log.error("Unhandled server exception: ", ex);

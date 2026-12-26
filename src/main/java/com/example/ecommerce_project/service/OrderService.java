@@ -9,6 +9,7 @@ import com.example.ecommerce_project.dto.DirectOrderRequest;
 import com.example.ecommerce_project.dto.OrderItemRequest;
 import com.example.ecommerce_project.event.OrderCreatedEvent;
 import com.example.ecommerce_project.exception.ResourceNotFoundException;
+import com.example.ecommerce_project.exception.TooManyRequestsException;
 import com.example.ecommerce_project.model.Order;
 import com.example.ecommerce_project.model.OrderItem;
 import com.example.ecommerce_project.model.Product;
@@ -29,6 +30,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +41,7 @@ import java.util.stream.Collectors;
 public class OrderService {
 
     private static final String GUEST_DEFAULT_EMAIL = "guest@3dstudio.ge";
+    private static final long ORDER_COOLDOWN_SECONDS = 300L;
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
@@ -102,6 +105,9 @@ public class OrderService {
             throw new IllegalArgumentException("ტელეფონის ნომერი სავალდებულოა!");
         }
 
+        String normalizedPhone = request.getPhoneNumber().trim();
+        enforceOrderCooldown(isGuest, authentication, normalizedPhone);
+
         if (isGuest && request.getPaymentMethod() != null
                 && request.getPaymentMethod() != PaymentMethod.BANK_TRANSFER) {
             throw new IllegalArgumentException(
@@ -122,7 +128,7 @@ public class OrderService {
         Order order = Order.builder()
                 .userEmail(resolvedEmail)
                 .customerName(request.getCustomerName() != null ? request.getCustomerName().trim() : null)
-                .phoneNumber(request.getPhoneNumber().trim())
+                .phoneNumber(normalizedPhone)
                 .city(request.getCity() != null ? request.getCity().trim() : null)
                 .address(request.getAddress() != null ? request.getAddress().trim() : null)
                 .notes(request.getNotes())
@@ -207,6 +213,39 @@ public class OrderService {
         eventPublisher.publishEvent(new OrderCreatedEvent(savedOrder.getId()));
 
         return savedOrder;
+    }
+
+    private void enforceOrderCooldown(boolean isGuest, Authentication authentication, String normalizedPhone) {
+        if (authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        Order lastOrder = null;
+
+        if (!isGuest && authentication != null && authentication.getName() != null
+                && !authentication.getName().isBlank()) {
+            String email = authentication.getName().trim();
+            lastOrder = orderRepository
+                    .findTopByUserEmailAndUserEmailNotOrderByCreatedAtDesc(email, GUEST_DEFAULT_EMAIL)
+                    .orElse(null);
+        } else if (normalizedPhone != null && !normalizedPhone.isBlank()) {
+            lastOrder = orderRepository
+                    .findTopByPhoneNumberOrderByCreatedAtDesc(normalizedPhone)
+                    .orElse(null);
+        }
+
+        if (lastOrder != null && lastOrder.getCreatedAt() != null) {
+            long elapsed = Duration.between(lastOrder.getCreatedAt(), now).getSeconds();
+            if (elapsed < ORDER_COOLDOWN_SECONDS) {
+                long remaining = ORDER_COOLDOWN_SECONDS - elapsed;
+                throw new TooManyRequestsException(
+                        "შემდეგი შეკვეთის გაგზავნა შესაძლებელია " + remaining + " წამში.",
+                        remaining
+                );
+            }
+        }
     }
 
     public List<AdminOrderResponse> getAllOrdersForAdmin() {
