@@ -14,11 +14,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class CartService {
+
+    private static final String DEFAULT_COLOR_NAME = "სტანდარტული";
 
     private final CartRepository cartRepository;
     private final UserRepository userRepository;
@@ -72,14 +76,6 @@ public class CartService {
             throw new IllegalArgumentException("რაოდენობა უნდა იყოს მინიმუმ 1!");
         }
 
-        if (colorName == null || colorName.isBlank()) {
-            throw new IllegalArgumentException("ფერი აუცილებელია!");
-        }
-
-        if (hexCode == null || hexCode.isBlank()) {
-            throw new IllegalArgumentException("ფერის კოდი აუცილებელია!");
-        }
-
         Cart cart = getOrCreateCart();
         if (cart.getItems() == null) {
             cart.setItems(new ArrayList<>());
@@ -92,18 +88,49 @@ public class CartService {
             throw new IllegalStateException("პროდუქტი ამჟამად არ არის ხელმისაწვდომი!");
         }
 
-        ProductColorVariant selectedColor = product.getColorVariants().stream()
-                .filter(color -> color.getColorName() != null && color.getColorName().equalsIgnoreCase(colorName.trim()))
-                .filter(color -> color.getHexCode() != null && color.getHexCode().equalsIgnoreCase(hexCode.trim()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("არჩეული ფერი ამ პროდუქტისთვის არ არსებობს!"));
+        List<ProductColorVariant> variants = product.getColorVariants();
+        boolean hasColorVariants = variants != null && !variants.isEmpty();
+
+        String resolvedColorName;
+        String resolvedHexCode;
+        String resolvedColorImageUrl;
+
+        if (hasColorVariants) {
+            if (colorName == null || colorName.isBlank()) {
+                throw new IllegalArgumentException("ფერი აუცილებელია!");
+            }
+            if (hexCode == null || hexCode.isBlank()) {
+                throw new IllegalArgumentException("ფერის კოდი აუცილებელია!");
+            }
+
+            String normalizedRequestedHex = normalizeHex(hexCode);
+            ProductColorVariant selectedColor = variants.stream()
+                    .filter(color -> color.getColorName() != null
+                            && color.getColorName().equalsIgnoreCase(colorName.trim()))
+                    .filter(color -> normalizeHex(color.getHexCode()) != null
+                            && normalizeHex(color.getHexCode()).equals(normalizedRequestedHex))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("არჩეული ფერი ამ პროდუქტისთვის არ არსებობს!"));
+
+            resolvedColorName = selectedColor.getColorName();
+            resolvedHexCode = normalizeHex(selectedColor.getHexCode());
+            resolvedColorImageUrl = selectedColor.getImageUrl();
+        } else {
+            resolvedColorName = (colorName != null && !colorName.isBlank()) ? colorName.trim() : DEFAULT_COLOR_NAME;
+            resolvedHexCode = normalizeHex(hexCode);
+            resolvedColorImageUrl = null;
+        }
 
         CartItem existingItem = cart.getItems().stream()
                 .filter(item -> item.getProduct() != null && productId.equals(item.getProduct().getId()))
-                .filter(item -> item.getSelectedColorName() != null
-                        && item.getSelectedColorName().equalsIgnoreCase(selectedColor.getColorName()))
-                .filter(item -> item.getSelectedColorHexCode() != null
-                        && item.getSelectedColorHexCode().equalsIgnoreCase(selectedColor.getHexCode()))
+                .filter(item -> Objects.equals(
+                        normalizeColor(item.getSelectedColorName()),
+                        normalizeColor(resolvedColorName)
+                ))
+                .filter(item -> Objects.equals(
+                        normalizeHex(item.getSelectedColorHexCode()),
+                        resolvedHexCode
+                ))
                 .findFirst()
                 .orElse(null);
 
@@ -114,9 +141,9 @@ public class CartService {
                     .cart(cart)
                     .product(product)
                     .quantity(quantity)
-                    .selectedColorName(selectedColor.getColorName())
-                    .selectedColorHexCode(selectedColor.getHexCode())
-                    .selectedColorImageUrl(selectedColor.getImageUrl())
+                    .selectedColorName(resolvedColorName)
+                    .selectedColorHexCode(resolvedHexCode)
+                    .selectedColorImageUrl(resolvedColorImageUrl)
                     .build();
 
             cart.getItems().add(newItem);
@@ -140,7 +167,6 @@ public class CartService {
             if (item.getProduct() == null || !productId.equals(item.getProduct().getId())) {
                 return false;
             }
-            // თუ ფერი საერთოდ არ გამოიგზავნა (ძველი გამოძახება), fallback ძველ ქცევაზე
             if (normHex == null && normColor == null) {
                 return true;
             }
